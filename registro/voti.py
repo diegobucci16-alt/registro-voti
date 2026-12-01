@@ -42,3 +42,4 @@ def voto_minimo(voti):
     if not voti:
         raise ValueError("La lista dei voti è vuota")
     return min(voti)
+  
