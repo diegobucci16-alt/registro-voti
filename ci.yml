@@ -1,0 +1,70 @@
+# Nome del workflow: è quello che compare nella scheda Actions e nel badge
+name: CI
+
+# "on" dice QUANDO parte la pipeline
+on:
+  # a ogni push, su qualsiasi branch
+  push:
+  # a ogni Pull Request che punta a main
+  pull_request:
+    branches: [main]
+
+# "jobs" contiene i lavori da eseguire
+jobs:
+  # nome interno del job (scelto da noi)
+  test:
+    # nome visibile del job: include OS e versione Python della combinazione
+    name: test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    # la macchina virtuale su cui gira: la prende dalla matrice
+    runs-on: ${{ matrix.os }}
+
+    # la strategia definisce la matrice di combinazioni
+    strategy:
+      # se una combinazione fallisce, le altre continuano lo stesso
+      # (così nella Fase 6 vediamo esattamente quale diventa rossa)
+      fail-fast: false
+      matrix:
+        # 2 sistemi operativi
+        os: [ubuntu-latest, windows-latest]
+        # 3 versioni di Python, tra virgolette: senza, 3.10 verrebbe letto come 3.1
+        python-version: ["3.10", "3.11", "3.12"]
+        # 2 x 3 = 6 combinazioni in totale
+
+    # "steps" sono i passaggi eseguiti in ordine dentro ogni combinazione
+    steps:
+      # 1) scarica il codice del repository sulla macchina virtuale
+      - name: Scarica il codice
+        uses: actions/checkout@v4
+
+      # 2) installa la versione di Python della combinazione corrente
+      - name: Installa Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # 3) aggiorna pip e installa le librerie elencate in requirements.txt
+      - name: Installa le dipendenze
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # 4) esegue i test e misura la copertura
+      #    --cov=registro          misura la copertura del pacchetto registro
+      #    --cov-report=term-missing  stampa nel log le righe non coperte
+      #    --cov-report=html       crea il report HTML nella cartella htmlcov
+      #    --cov-fail-under=80     fa fallire il passo se la copertura è sotto l'80%
+      #    "python -m pytest" (invece di "pytest") permette ai test di importare "registro"
+      - name: Esegui i test con copertura
+        run: python -m pytest --cov=registro --cov-report=term-missing --cov-report=html --cov-fail-under=80
+
+      # 5) salva il report HTML come artifact scaricabile,
+      #    ma solo nella combinazione Ubuntu + Python 3.12
+      - name: Salva il report di copertura
+        # if: always() fa salvare il report anche se il passo dei test è fallito
+        if: always() && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          # nome dell'artifact nella pagina della run
+          name: report-copertura
+          # cartella da caricare
+          path: htmlcov/
